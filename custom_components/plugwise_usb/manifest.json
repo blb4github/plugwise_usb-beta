@@ -10,6 +10,6 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/plugwise/python-plugwise-usb/issues",
   "loggers": ["plugwise_usb"],
-  "requirements": ["plugwise-usb @ https://github.com/blb4github/python-plugwise-usb/archive/730559444c5d4ce7c64213887eb34c4c8bb559f8.zip"],
+  "requirements": ["plugwise-usb @ https://github.com/blb4github/python-plugwise-usb/archive/fff6c2499311904215478a018bd8eac24dd1c62c.zip"],
   "version": "0.59.4"
 }
