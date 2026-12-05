@@ -1,6 +1,7 @@
 """Support for Plugwise devices connected to a Plugwise USB-stick."""
 
 import asyncio
+from contextlib import suppress
 import logging
 from typing import Any, TypedDict
 
@@ -8,6 +9,7 @@ from plugwise_usb import Stick
 from plugwise_usb.api import NodeEvent
 from plugwise_usb.exceptions import NodeError, StickError
 
+from homeassistant.components import recorder
 from homeassistant.components.device_tracker import ATTR_MAC
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
@@ -25,9 +27,11 @@ from .const import (
     STICK,
 )
 from .coordinator import PlugwiseUSBConfigEntry, PlugwiseUSBDataUpdateCoordinator
+from .energy_history import EnergyHistorySync
 
 _LOGGER = logging.getLogger(__name__)
 UNSUBSCRIBE_DISCOVERY = "unsubscribe_discovery"
+ENERGY_HISTORY_TASK = "energy_history_task"
 
 
 class NodeConfigEntry(TypedDict):
@@ -37,7 +41,7 @@ class NodeConfigEntry(TypedDict):
     coordinator: PlugwiseUSBDataUpdateCoordinator
 
 
-async def async_setup_entry(hass: HomeAssistant, config_entry: PlugwiseUSBConfigEntry) -> None:
+async def async_setup_entry(hass: HomeAssistant, config_entry: PlugwiseUSBConfigEntry) -> bool:
     """Establish connection with plugwise USB-stick."""
 
     @callback
@@ -154,13 +158,25 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: PlugwiseUSBConfig
         if api_stick.network_discovered:
             break
 
+    if recorder.DOMAIN in hass.config.components:
+        config_entry.runtime_data[ENERGY_HISTORY_TASK] = (
+            config_entry.async_create_background_task(
+                hass, EnergyHistorySync(hass, config_entry).async_run(), ENERGY_HISTORY_TASK
+            )
+        )
+    return True
+
 
 async def async_unload_entry(
     hass: HomeAssistant, config_entry: PlugwiseUSBConfigEntry
-) -> None:
+) -> bool:
     """Unload the Plugwise USB stick connection."""
     runtime_data = getattr(config_entry, "runtime_data", None) or {}
     if runtime_data:
+        if task := runtime_data.get(ENERGY_HISTORY_TASK):
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
         unsubscribe_discovery = runtime_data.get(UNSUBSCRIBE_DISCOVERY)
         if callable(unsubscribe_discovery):
             unsubscribe_discovery()
@@ -173,6 +189,7 @@ async def async_unload_entry(
     await hass.config_entries.async_unload_platforms_or_raise(
         config_entry, PLUGWISE_USB_PLATFORMS
     )
+    return True
 
 
 async def async_remove_config_entry_device(

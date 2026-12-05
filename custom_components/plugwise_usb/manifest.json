@@ -1,7 +1,7 @@
 {
   "domain": "plugwise_usb",
   "name": "Plugwise USB Beta",
-  "after_dependencies": ["usb"],
+  "after_dependencies": ["recorder", "usb"],
   "codeowners": ["@CoMPaTech", "@bouwew", "@brefra", "@dirixmjm", "@arnoutd_77"],
   "config_flow": true,
   "connectivity": ["zigbee"],
@@ -10,6 +10,6 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/plugwise/python-plugwise-usb/issues",
   "loggers": ["plugwise_usb"],
-  "requirements": ["plugwise-usb==0.47.9"],
+  "requirements": ["plugwise-usb @ https://github.com/blb4github/python-plugwise-usb/archive/730559444c5d4ce7c64213887eb34c4c8bb559f8.zip"],
   "version": "0.59.4"
 }
