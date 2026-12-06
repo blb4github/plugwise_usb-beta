@@ -97,6 +97,9 @@
       "energy_day_consumption": {
         "name": "Energie consumptie vandaag"
       },
+      "energy_total_consumption": {
+        "name": "Energiestand"
+      },
       "energy_hour_production": {
         "name": "Energie productie dit uur"
       },

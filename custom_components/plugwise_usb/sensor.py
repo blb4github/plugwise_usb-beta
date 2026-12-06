@@ -6,6 +6,7 @@ import logging
 
 from plugwise_usb.api import NodeEvent, NodeFeature
 
+from homeassistant.components import recorder
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -23,10 +24,17 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import NODES, STICK, UNSUB_NODE_LOADED
+from .const import DOMAIN, NODES, STICK, UNSUB_NODE_LOADED
 from .coordinator import PlugwiseUSBConfigEntry
+from .energy_history import (
+    ENERGY_TOTAL_SIGNAL,
+    async_get_energy_total,
+    consumption_statistic_id,
+)
 from .entity import PlugwiseUSBEntity, PlugwiseUSBEntityDescription
 
 _LOGGER = logging.getLogger(__name__)
@@ -162,7 +170,7 @@ SENSOR_TYPES: tuple[PlugwiseSensorEntityDescription, ...] = (
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     config_entry: PlugwiseUSBConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -172,7 +180,7 @@ async def async_setup_entry(
         """Initialize DUC for sensor."""
         if node_event != NodeEvent.LOADED:
             return
-        entities: list[PlugwiseUSBEntity] = []
+        entities: list[SensorEntity] = []
         if (node_duc := config_entry.runtime_data[NODES].get(mac)) is not None:
             for entity_description in SENSOR_TYPES:
                 if entity_description.node_feature not in node_duc.node.features:
@@ -183,6 +191,11 @@ async def async_setup_entry(
                     entity_description.translation_key,
                     node_duc.node.name,
                 )
+            if (
+                recorder.DOMAIN in hass.config.components
+                and NodeFeature.ENERGY in node_duc.node.features
+            ):
+                entities.append(PlugwiseEnergyTotalSensor(mac, node_duc.node.name))
         if entities:
             async_add_entities(entities)
 
@@ -241,4 +254,40 @@ class PlugwiseUSBSensorEntity(PlugwiseUSBEntity, SensorEntity):
                 self.coordinator.data[self.entity_description.node_feature],
                 f"{self.entity_description.key}_reset",
             )
+        self.async_write_ha_state()
+
+
+class PlugwiseEnergyTotalSensor(SensorEntity):
+    """Display the latest committed cumulative consumption from Recorder."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_has_entity_name = True
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_should_poll = False
+    _attr_suggested_display_precision = 3
+    _attr_translation_key = "energy_total_consumption"
+
+    def __init__(self, mac: str, name: str) -> None:
+        """Attach the energy total to the existing Plugwise device."""
+        self._statistic_id = consumption_statistic_id(mac)
+        self._attr_unique_id = f"{mac}-energy_total_consumption"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, mac)}, name=name)
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the latest total and subscribe to newly committed totals."""
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                f"{ENERGY_TOTAL_SIGNAL}_{self._statistic_id}",
+                self._async_update_total,
+            )
+        )
+        total = await async_get_energy_total(self.hass, self._statistic_id)
+        if self.native_value is None:
+            self._attr_native_value = total
+
+    @callback
+    def _async_update_total(self, total: float) -> None:
+        """Update the sensor after Recorder confirms a write."""
+        self._attr_native_value = total
         self.async_write_ha_state()

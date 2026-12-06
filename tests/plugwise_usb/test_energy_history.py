@@ -1,6 +1,7 @@
 """Tests for importing missing Plugwise consumption hours into Recorder."""
 
 from datetime import UTC, datetime, timedelta
+import logging
 from unittest.mock import AsyncMock, Mock
 
 from plugwise_usb.api import (
@@ -16,10 +17,12 @@ from homeassistant.components.plugwise_usb.energy_history import (
     EnergyHistorySync,
     async_import_hours,
 )
+from homeassistant.components.plugwise_usb.sensor import PlugwiseEnergyTotalSensor
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.entity_component import EntityComponent
 
 HOUR = timedelta(hours=1)
 START = datetime(2026, 8, 1, 10, tzinfo=UTC)
@@ -70,6 +73,30 @@ async def test_backfill_repairs_cumulative_totals(
     assert await _read_stats(hass, end) == rows
     await async_import_hours(hass, STATISTIC, "Test Circle", {end: 0.4}, end + HOUR)
     assert (await _read_stats(hass, end + HOUR))[-1]["sum"] == pytest.approx(1.0)
+
+
+async def test_energy_total_sensor_restores_and_tracks_recorder(
+    recorder_mock, hass: HomeAssistant
+) -> None:
+    """Restore the existing total and publish new hours and backfill corrections."""
+    end = START + 3 * HOUR
+    await async_import_hours(
+        hass, STATISTIC, "Test Circle", {START: 0.1, START + 2 * HOUR: 0.2}, end
+    )
+
+    component = EntityComponent(logging.getLogger(__name__), "sensor", hass)
+    sensor = PlugwiseEnergyTotalSensor("1111111111111111", "Test Circle")
+    sensor.entity_id = "sensor.test_circle_energy_total"
+    await component.async_add_entities([sensor])
+    assert float(hass.states.get(sensor.entity_id).state) == pytest.approx(0.3)
+
+    missing = {START + HOUR: 0.3}
+    await async_import_hours(hass, STATISTIC, "Test Circle", missing, end)
+    assert float(hass.states.get(sensor.entity_id).state) == pytest.approx(0.6)
+    await async_import_hours(hass, STATISTIC, "Test Circle", missing, end)
+    assert float(hass.states.get(sensor.entity_id).state) == pytest.approx(0.6)
+    await async_import_hours(hass, STATISTIC, "Test Circle", {end: 0.4}, end + HOUR)
+    assert float(hass.states.get(sensor.entity_id).state) == pytest.approx(1.0)
 
 
 async def test_weekly_audit_backfills_old_gap_after_registration(

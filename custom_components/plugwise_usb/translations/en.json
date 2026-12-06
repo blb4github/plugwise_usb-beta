@@ -160,6 +160,9 @@
             "energy_day_consumption": {
                 "name": "Energy consumption today"
             },
+            "energy_total_consumption": {
+                "name": "Energy total"
+            },
             "energy_day_production": {
                 "name": "Energy production today"
             },

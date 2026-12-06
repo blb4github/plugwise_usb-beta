@@ -30,6 +30,7 @@ from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -42,6 +43,7 @@ AUDIT_INTERVAL = timedelta(weeks=1)
 RECENT_HOURS = timedelta(hours=2)
 PAGE_PAUSE = 2
 PAGE_ADDRESSES = 8
+ENERGY_TOTAL_SIGNAL = f"{DOMAIN}_energy_total"
 
 
 @dataclass
@@ -61,6 +63,24 @@ def _hour_start(timestamp: datetime) -> datetime:
 def _first_full_hour(timestamp: datetime) -> datetime:
     start = _hour_start(timestamp)
     return start if start == timestamp else start + HOUR
+
+
+def consumption_statistic_id(mac: str) -> str:
+    """Return the Recorder statistic ID for the node's consumption."""
+    return f"{DOMAIN}:{mac.lower()}_consumption"
+
+
+async def async_get_energy_total(hass: HomeAssistant, statistic_id: str) -> float | None:
+    """Restore the most recent cumulative value from Recorder."""
+    recorder = get_instance(hass)
+    if not await recorder.async_db_ready:
+        return None
+    rows = await recorder.async_add_executor_job(
+        get_last_statistics, hass, 1, statistic_id, False, {"sum"}
+    )
+    if latest := rows.get(statistic_id):
+        return latest[0].get("sum")
+    return None
 
 
 def _hourly_rows(
@@ -169,6 +189,9 @@ async def async_import_hours(
                 ):
                     break
                 await sleep(0.1)
+        async_dispatcher_send(
+            hass, f"{ENERGY_TOTAL_SIGNAL}_{statistic_id}", last["sum"]
+        )
 
 
 class EnergyHistorySync:
@@ -229,7 +252,7 @@ class EnergyHistorySync:
         if start is None or start >= end:
             return
 
-        statistic_id = f"{DOMAIN}:{node.mac.lower()}_consumption"
+        statistic_id = consumption_statistic_id(node.mac)
         name = f"{node.name} consumption"
         if plan_audit:
             self.next_audit[node.mac] = now + AUDIT_INTERVAL
