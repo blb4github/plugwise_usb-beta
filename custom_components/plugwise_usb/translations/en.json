@@ -161,7 +161,7 @@
                 "name": "Energy consumption today"
             },
             "energy_total_consumption": {
-                "name": "Energy total"
+                "name": "Energy"
             },
             "energy_day_production": {
                 "name": "Energy production today"

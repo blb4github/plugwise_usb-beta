@@ -86,10 +86,10 @@
     },
     "sensor": {
       "power_last_second": {
-        "name": "Energie"
+        "name": "Vermogen"
       },
       "power_last_8_seconds": {
-        "name": "Energie laatste 8 seconden"
+        "name": "Vermogen laatste 8 seconden"
       },
       "energy_hour_consumption": {
         "name": "Energie consumptie dit uur"
@@ -98,7 +98,7 @@
         "name": "Energie consumptie vandaag"
       },
       "energy_total_consumption": {
-        "name": "Energiestand"
+        "name": "Energie"
       },
       "energy_hour_production": {
         "name": "Energie productie dit uur"
